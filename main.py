@@ -35,8 +35,9 @@ def init_db():
 # -----------------------
 class SidebarButton(Button):
     def __init__(self, parent, text, command, icon_path=None):
-        super().__init__(parent, text=text, command=command, anchor="w", padx=10, bg="#37474f", fg="white",
-                         font=("Helvetica", 12, "bold"), relief="flat", compound=LEFT)
+        super().__init__(parent, text=text, command=command, anchor="w", padx=10,
+                         bg="#37474f", fg="white", font=("Helvetica", 12, "bold"),
+                         relief="flat", compound=LEFT)
         if icon_path and os.path.exists(icon_path):
             img = Image.open(icon_path)
             img = img.resize((32, 32), Image.Resampling.LANCZOS)
@@ -58,9 +59,24 @@ class SmartAttendanceApp:
         self.cap = None
         self.marked_ids = set()
 
-        # Sidebar
+        # ---------- HEADER BAR ----------
+        self.header = Frame(root, bg="#1976d2", height=50)
+        self.header.pack(side=TOP, fill=X)
+
+        self.title_label = Label(self.header, text="📘 Smart Attendance System",
+                                 font=("Helvetica", 16, "bold"),
+                                 fg="white", bg="#1976d2")
+        self.title_label.pack(side=LEFT, padx=20)
+
+        self.datetime_label = Label(self.header, font=("Helvetica", 12),
+                                    fg="white", bg="#1976d2")
+        self.datetime_label.pack(side=RIGHT, padx=20)
+        self.update_datetime()
+
+        # ---------- SIDEBAR ----------
         self.sidebar = Frame(root, bg="#37474f", width=220)
         self.sidebar.pack(side=LEFT, fill=Y)
+
         self.main_area = Frame(root, bg="#eceff1")
         self.main_area.pack(side=RIGHT, fill=BOTH, expand=True)
 
@@ -78,34 +94,51 @@ class SmartAttendanceApp:
         btn = SidebarButton(self.sidebar, text=text, command=command, icon_path=icon_path)
         btn.pack(fill=X, pady=5)
 
+    # ---------- DateTime Updater ----------
+    def update_datetime(self):
+        now = datetime.now().strftime("%I:%M %p, %a %d %b %Y")  # 12-hour format
+        self.datetime_label.config(text=now)
+        self.root.after(1000, self.update_datetime)
+
+    # ---------- Safe frame switch ----------
+    def switch_frame(self, new_frame_func):
+        self.stop_camera()
+        if self.current_frame:
+            self.current_frame.destroy()
+        new_frame_func()
+
     # -----------------------
     # Register Student
     # -----------------------
     def show_register_frame(self):
-        if self.current_frame:
-            self.current_frame.destroy()
+        self.switch_frame(self._show_register_frame)
+
+    def _show_register_frame(self):
         self.current_frame = Frame(self.main_area, bg="#eceff1")
         self.current_frame.pack(fill=BOTH, expand=True, padx=20, pady=20)
 
-        Label(self.current_frame, text="Register Student", font=("Helvetica", 18, "bold"), bg="#eceff1").pack(pady=10)
+        Label(self.current_frame, text="Register Student",
+              font=("Helvetica", 18, "bold"), bg="#eceff1").pack(pady=10)
+
         form_frame = Frame(self.current_frame, bg="#eceff1")
         form_frame.pack(pady=10)
 
         Label(form_frame, text="Roll No:", bg="#eceff1").grid(row=0, column=0, padx=5, pady=5)
         self.roll_entry = Entry(form_frame)
         self.roll_entry.grid(row=0, column=1, padx=5, pady=5)
+
         Label(form_frame, text="Name:", bg="#eceff1").grid(row=1, column=0, padx=5, pady=5)
         self.name_entry = Entry(form_frame)
         self.name_entry.grid(row=1, column=1, padx=5, pady=5)
 
         Button(self.current_frame, text="Start Registration", bg="#ffab91", fg="#000",
-               font=("Helvetica",12,"bold"), command=self.register_student).pack(pady=15)
+               font=("Helvetica", 12, "bold"), command=self.register_student).pack(pady=15)
 
         self.video_label = Label(self.current_frame, bg="#eceff1")
         self.video_label.pack(pady=10)
 
         Button(self.current_frame, text="Stop Camera", bg="#f06292", fg="white",
-               font=("Helvetica",12,"bold"), command=self.stop_camera).pack(pady=10)
+               font=("Helvetica", 12, "bold"), command=self.stop_camera).pack(pady=10)
 
     def register_student(self):
         roll_no = self.roll_entry.get()
@@ -140,11 +173,11 @@ class SmartAttendanceApp:
             if ret:
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 faces = self.face_classifier.detectMultiScale(gray, 1.3, 5)
-                for (x,y,w,h) in faces:
+                for (x, y, w, h) in faces:
                     self.count += 1
                     face = gray[y:y+h, x:x+w]
                     cv2.imwrite(f"{self.dataset_path}/face_{self.count}.jpg", face)
-                    cv2.rectangle(frame, (x,y), (x+w, y+h), (0,128,255), 2)
+                    cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 128, 255), 2)
                     if self.count >= 50:
                         self.cap.release()
                         messagebox.showinfo("Success", f"Student {self.name} registered successfully.")
@@ -159,9 +192,7 @@ class SmartAttendanceApp:
     def stop_camera(self):
         if self.cap and self.cap.isOpened():
             self.cap.release()
-        if hasattr(self, 'video_label'):
-            self.video_label.destroy()
-        messagebox.showinfo("Camera", "Camera stopped")
+        self.cap = None
 
     # -----------------------
     # Train Model
@@ -190,26 +221,29 @@ class SmartAttendanceApp:
         recognizer.save("trainer.yml")
         messagebox.showinfo("Success", "Model trained and saved as trainer.yml")
 
-# -----------------------
-# Mark Attendance
-# -----------------------
+    # -----------------------
+    # Mark Attendance
+    # -----------------------
     def show_attendance_frame(self):
-        if self.current_frame:
-            self.current_frame.destroy()
+        self.switch_frame(self._show_attendance_frame)
+
+    def _show_attendance_frame(self):
         self.current_frame = Frame(self.main_area, bg="#eceff1")
         self.current_frame.pack(fill=BOTH, expand=True, padx=20, pady=20)
 
-        Label(self.current_frame, text="Mark Attendance", font=("Helvetica", 18, "bold"), bg="#eceff1").pack(pady=10)
+        Label(self.current_frame, text="Mark Attendance",
+              font=("Helvetica", 18, "bold"), bg="#eceff1").pack(pady=10)
+
         self.video_label = Label(self.current_frame, bg="#eceff1")
         self.video_label.pack(pady=10)
 
         Button(self.current_frame, text="Stop Attendance", bg="#f06292", fg="white",
-               font=("Helvetica",12,"bold"), command=self.stop_camera).pack(pady=10)
+               font=("Helvetica", 12, "bold"), command=self.stop_camera).pack(pady=10)
 
-        # Load model
         if not os.path.exists("trainer.yml"):
             messagebox.showwarning("Error", "Train model first.")
             return
+
         self.recognizer = cv2.face.LBPHFaceRecognizer_create()
         self.recognizer.read("trainer.yml")
         self.face_classifier = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
@@ -226,7 +260,7 @@ class SmartAttendanceApp:
                 conn = sqlite3.connect("attendance.db")
                 cursor = conn.cursor()
                 today = datetime.now().strftime("%Y-%m-%d")
-                for (x,y,w,h) in faces:
+                for (x, y, w, h) in faces:
                     face = gray[y:y+h, x:x+w]
                     id_, conf = self.recognizer.predict(face)
                     if conf < 70:
@@ -241,10 +275,12 @@ class SmartAttendanceApp:
                         student = cursor.fetchone()
                         if student:
                             name, roll_no = student
-                            cv2.putText(frame, f"{name} ({roll_no})", (x,y-10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0,255,0), 2)
+                            cv2.putText(frame, f"{name} ({roll_no})", (x, y-10),
+                                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
                     else:
-                        cv2.putText(frame, "Unknown", (x,y-10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0,0,255), 2)
-                    cv2.rectangle(frame, (x,y), (x+w, y+h), (255,0,0), 2)
+                        cv2.putText(frame, "Unknown", (x, y-10),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+                    cv2.rectangle(frame, (x, y), (x+w, y+h), (255, 0, 0), 2)
                 conn.close()
                 cv2image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 img = Image.fromarray(cv2image)
@@ -253,18 +289,20 @@ class SmartAttendanceApp:
                 self.video_label.configure(image=imgtk)
                 self.video_label.after(10, self.update_attendance_frame)
 
-# -----------------------
-# Graph Reports
-# -----------------------
+    # -----------------------
+    # Graph Reports
+    # -----------------------
     def show_graph_frame(self):
-        if self.current_frame:
-            self.current_frame.destroy()
+        self.switch_frame(self._show_graph_frame)
+
+    def _show_graph_frame(self):
         self.current_frame = Frame(self.main_area, bg="#eceff1")
         self.current_frame.pack(fill=BOTH, expand=True, padx=20, pady=20)
 
-        # Stats panel
+        # ---------------- Stats Panel ----------------
         stats_frame = Frame(self.current_frame, bg="#eceff1")
-        stats_frame.pack(pady=10)
+        stats_frame.pack(pady=10, fill=X)
+
         conn = sqlite3.connect("attendance.db")
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM students")
@@ -274,20 +312,36 @@ class SmartAttendanceApp:
         present_today = cursor.fetchone()[0]
         absent_today = total_students - present_today
         conn.close()
-        Label(stats_frame, text=f"Total Students: {total_students}    Present Today: {present_today}    Absent Today: {absent_today}", 
-              bg="#eceff1", font=("Helvetica",14,"bold")).pack()
 
-        # Notebook tabs
+        card_frame = Frame(stats_frame, bg="#eceff1")
+        card_frame.pack(pady=10)
+
+        def make_card(parent, title, value, color):
+            card = Frame(parent, bg=color, width=200, height=100)
+            card.pack(side=LEFT, padx=15)
+            card.pack_propagate(False)
+            Label(card, text=title, font=("Helvetica", 12, "bold"),
+                  bg=color, fg="white").pack(pady=5)
+            Label(card, text=str(value), font=("Helvetica", 20, "bold"),
+                  bg=color, fg="white").pack()
+
+        make_card(card_frame, "🧑‍🎓 Total Students", total_students, "#2196f3")  # Blue
+        make_card(card_frame, "✅ Present Today", present_today, "#4caf50")      # Green
+        make_card(card_frame, "❌ Absent Today", absent_today, "#f44336")        # Red
+
+        # ---------------- Notebook Tabs ----------------
         notebook = ttk.Notebook(self.current_frame)
         notebook.pack(fill=BOTH, expand=True)
+
         bar_tab = Frame(notebook, bg="#eceff1")
         pie_tab = Frame(notebook, bg="#eceff1")
         line_tab = Frame(notebook, bg="#eceff1")
+
         notebook.add(bar_tab, text="Bar Chart")
         notebook.add(pie_tab, text="Pie Chart")
         notebook.add(line_tab, text="Line Chart")
 
-        # Bar chart
+        # ---------------- Bar Chart ----------------
         conn = sqlite3.connect("attendance.db")
         df = pd.read_sql_query("""
             SELECT s.name, COUNT(a.id) as present_count
@@ -297,8 +351,9 @@ class SmartAttendanceApp:
             GROUP BY s.id
         """, conn)
         conn.close()
+
         if not df.empty:
-            fig, ax = plt.subplots(figsize=(10,5))
+            fig, ax = plt.subplots(figsize=(10, 5))
             ax.bar(df['name'], df['present_count'], color='skyblue')
             ax.set_title("Attendance per Student")
             ax.set_ylabel("Days Present")
@@ -309,16 +364,19 @@ class SmartAttendanceApp:
             canvas.draw()
             canvas.get_tk_widget().pack()
 
-        # Pie chart
-        fig2, ax2 = plt.subplots(figsize=(5,5))
-        ax2.pie([present_today, absent_today], labels=["Present","Absent"], autopct='%1.1f%%', colors=['green','red'])
+        # ---------------- Pie Chart ----------------
+        fig2, ax2 = plt.subplots(figsize=(5, 5))
+        ax2.pie([present_today, absent_today],
+                labels=["Present", "Absent"],
+                autopct='%1.1f%%',
+                colors=['green', 'red'])
         ax2.set_title(f"Attendance Distribution Today ({today})")
         canvas2 = FigureCanvasTkAgg(fig2, master=pie_tab)
         canvas2.draw()
         canvas2.get_tk_widget().pack()
 
-        # Line chart (last 7 days)
-        dates = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6,-1,-1)]
+        # ---------------- Line Chart ----------------
+        dates = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)]
         counts = []
         conn = sqlite3.connect("attendance.db")
         cursor = conn.cursor()
@@ -326,7 +384,8 @@ class SmartAttendanceApp:
             cursor.execute("SELECT COUNT(*) FROM attendance WHERE date=? AND status='Present'", (d,))
             counts.append(cursor.fetchone()[0])
         conn.close()
-        fig3, ax3 = plt.subplots(figsize=(10,5))
+
+        fig3, ax3 = plt.subplots(figsize=(10, 5))
         ax3.plot(dates, counts, marker='o', linestyle='-', color='blue')
         ax3.set_title("Daily Attendance Trend (Last 7 Days)")
         ax3.set_xlabel("Date")
@@ -337,9 +396,9 @@ class SmartAttendanceApp:
         canvas3.draw()
         canvas3.get_tk_widget().pack()
 
-# -----------------------
-# Generate CSV Report
-# -----------------------
+    # -----------------------
+    # Generate CSV Report
+    # -----------------------
     def generate_report(self):
         conn = sqlite3.connect("attendance.db")
         df = pd.read_sql_query("""
@@ -354,33 +413,34 @@ class SmartAttendanceApp:
             df.to_csv("attendance_report.csv", index=False)
             messagebox.showinfo("Report", "Attendance report saved as attendance_report.csv")
 
-# -----------------------
-# Delete Student
-# -----------------------
+    # -----------------------
+    # Delete Student
+    # -----------------------
     def show_delete_frame(self):
-        if self.current_frame:
-            self.current_frame.destroy()
+        self.switch_frame(self._show_delete_frame)
+
+    def _show_delete_frame(self):
         self.current_frame = Frame(self.main_area, bg="#eceff1")
         self.current_frame.pack(fill=BOTH, expand=True, padx=20, pady=20)
 
-        Label(self.current_frame, text="Delete Student", font=("Helvetica", 18, "bold"), bg="#eceff1").pack(pady=10)
-        
+        Label(self.current_frame, text="Delete Student",
+              font=("Helvetica", 18, "bold"), bg="#eceff1").pack(pady=10)
+
         form_frame = Frame(self.current_frame, bg="#eceff1")
         form_frame.pack(pady=10)
 
-        Label(form_frame, text="Roll No of Student:", bg="#eceff1").grid(row=0, column=0, padx=5, pady=5)
-        self.del_roll_entry = Entry(form_frame)
-        self.del_roll_entry.grid(row=0, column=1, padx=5, pady=5)
+        Label(form_frame, text="Roll No:", bg="#eceff1").grid(row=0, column=0, padx=5, pady=5)
+        self.delete_roll_entry = Entry(form_frame)
+        self.delete_roll_entry.grid(row=0, column=1, padx=5, pady=5)
 
-        Button(self.current_frame, text="Delete Student", bg="#f06292", fg="white",
-               font=("Helvetica",12,"bold"), command=self.delete_student).pack(pady=15)
+        Button(self.current_frame, text="Delete Student", bg="#f44336", fg="white",
+               font=("Helvetica", 12, "bold"), command=self.delete_student).pack(pady=15)
 
     def delete_student(self):
-        roll_no = self.del_roll_entry.get()
+        roll_no = self.delete_roll_entry.get()
         if not roll_no:
-            messagebox.showwarning("Input Error", "Enter Roll No")
+            messagebox.showwarning("Input Error", "Enter Roll No to delete")
             return
-
         conn = sqlite3.connect("attendance.db")
         cursor = conn.cursor()
         cursor.execute("SELECT id, name FROM students WHERE roll_no=?", (roll_no,))
@@ -389,24 +449,22 @@ class SmartAttendanceApp:
             messagebox.showwarning("Error", "Student not found")
             conn.close()
             return
-
         student_id, name = student
-        # Delete from DB
-        cursor.execute("DELETE FROM students WHERE id=?", (student_id,))
         cursor.execute("DELETE FROM attendance WHERE student_id=?", (student_id,))
+        cursor.execute("DELETE FROM students WHERE id=?", (student_id,))
         conn.commit()
         conn.close()
 
-        # Delete dataset folder
         dataset_path = f"dataset/{student_id}_{name}"
         if os.path.exists(dataset_path):
             shutil.rmtree(dataset_path)
 
-        messagebox.showinfo("Success", f"Student {name} deleted successfully.")
+        messagebox.showinfo("Success", f"Student {name} (Roll No: {roll_no}) deleted successfully.")
 
 # -----------------------
 # Run App
 # -----------------------
-root = Tk()
-app = SmartAttendanceApp(root)
-root.mainloop()
+if __name__ == "__main__":
+    root = Tk()
+    app = SmartAttendanceApp(root)
+    root.mainloop()
